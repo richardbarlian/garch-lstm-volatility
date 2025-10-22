@@ -96,10 +96,10 @@ def calibration_check(y_true, mu, sigma, n_sigmas=[1, 2, 3]):
     y_true = y_true.flatten()
     mu = mu.flatten()
     sigma = sigma.flatten()
-    print("\n--- calibration on test set ---")
+    print("\nCalibration on test set:")
     for n in n_sigmas:
         frac = ((y_true >= mu - n * sigma) & (y_true <= mu + n * sigma)).mean()
-        print(f"fraction within {n}σ: {frac:.3f}")
+        print(f"Fraction within {n}σ: {frac:.3f}")
 
 
 def train_prob_lstm(
@@ -111,8 +111,11 @@ def train_prob_lstm(
     epochs=20,
     lr=5e-4,
     weight_decay=1e-4,
-    sigma_penalty_coef=0.05,
+    patience=10,
 ):
+    best_loss = float("inf")
+    steps_without_improvement = 0
+
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
     for epoch in range(1, epochs + 1):
         model.train()
@@ -153,9 +156,21 @@ def train_prob_lstm(
                 test_loss += mdn_loss(yb, mu, log_var, pi).item() * xb.size(0)
         test_loss /= len(test_loader.dataset)
 
-        print(
-            f"Epoch {epoch:02d} | Train NLL: {train_loss:.6f} | Test NLL: {test_loss:.6f}"
-        )
+        if test_loss < best_loss:
+            best_loss = test_loss
+            steps_without_improvement = 0
+            print(
+                f"Epoch {epoch:02d} | Train NLL: {train_loss:.6f} | Test NLL: {test_loss:.6f} (New best)"
+            )
+        else:
+            steps_without_improvement += 1
+            print(
+                f"Epoch {epoch:02d} | Train NLL: {train_loss:.6f} | Test NLL: {test_loss:.6f} "
+                f"(Steps without improvement: {steps_without_improvement})"
+            )
+            if steps_without_improvement >= patience:
+                print(f"Early stopping hit: patience={patience}")
+                break
 
     # sample predictions on full test set
     model.eval()
@@ -185,4 +200,4 @@ test_loader = DataLoader(test_dataset, batch_size=128, shuffle=False)
 model = SmartProbLSTM(input_size=X_train.shape[2], hidden_size=64, num_layers=1).to(
     device
 )
-train_prob_lstm(model, train_loader, test_loader, scaler_y, device, epochs=25)
+train_prob_lstm(model, train_loader, test_loader, scaler_y, device, epochs=100)
