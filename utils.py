@@ -1,4 +1,14 @@
 import torch
+import numpy as np
+
+def get_lagged(x, y, t, flatten=False):
+    n_samples, n_features = x.shape
+    X_lagged = np.lib.stride_tricks.sliding_window_view(x, (t, n_features))[:, 0, :, :]
+    X_lagged = X_lagged[:-1, :, :]
+    y_lagged = y[: X_lagged.shape[0]]
+    if flatten:
+        X_lagged = X_lagged.reshape(X_lagged.shape[0], -1)
+    return X_lagged, y_lagged
 
 
 def list_columns_to_dropna(df, column_list):

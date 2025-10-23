@@ -4,6 +4,7 @@ from torch.utils.data import Dataset, DataLoader
 import numpy as np
 import torch.nn.functional as F
 
+
 # dataset wrapper
 class TimeSeriesDataset(Dataset):
     def __init__(self, X, y):
@@ -18,14 +19,14 @@ class TimeSeriesDataset(Dataset):
 
 
 # lstm model
-class SmartProbLSTM(nn.Module):
+class ProbLSTM(nn.Module):
     def __init__(
         self,
         input_size,
-        hidden_size=128,
+        hidden_size=64,
         num_layers=2,
-        dropout=0.2,
-        num_gaussians=3,
+        dropout=0.3,
+        num_gaussians=1,  # start with 1 for stability
         horizon=1,
     ):
         super().__init__()
@@ -34,7 +35,7 @@ class SmartProbLSTM(nn.Module):
         self.num_gaussians = num_gaussians
         self.horizon = horizon
 
-        # LSTM backbone
+        # LSTM with layer norm
         self.lstm = nn.LSTM(
             input_size=input_size,
             hidden_size=hidden_size,
@@ -43,35 +44,48 @@ class SmartProbLSTM(nn.Module):
             dropout=dropout if num_layers > 1 else 0.0,
         )
 
-        # Multihead attention on LSTM outputs
-        self.attn = nn.MultiheadAttention(
-            embed_dim=hidden_size, num_heads=4, batch_first=True
+        self.layer_norm = nn.LayerNorm(hidden_size)
+        self.dropout = nn.Dropout(dropout)
+
+        # Separate networks for mu and sigma (critical!)
+        self.mu_net = nn.Sequential(
+            nn.Linear(hidden_size, hidden_size // 2),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_size // 2, horizon * num_gaussians),
         )
 
-        self.dropout_layer = nn.Dropout(dropout)
+        self.sigma_net = nn.Sequential(
+            nn.Linear(hidden_size, hidden_size // 2),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_size // 2, horizon * num_gaussians),
+        )
 
-        # Mixture Density outputs
-        self.mu_fc = nn.Linear(hidden_size, horizon * num_gaussians)
-        self.log_var_fc = nn.Linear(hidden_size, horizon * num_gaussians)
-        self.pi_fc = nn.Linear(hidden_size, horizon * num_gaussians)
+        # Initialize sigma network to predict ~0.1 initially
+        nn.init.constant_(self.sigma_net[-1].bias, np.log(0.1))
+
+        if num_gaussians > 1:
+            self.pi_net = nn.Linear(hidden_size, horizon * num_gaussians)
 
     def forward(self, x):
-        """
-        x: [batch, seq_len, features]
-        Returns: mu, log_var, pi of shape [batch, horizon, num_gaussians]
-        """
-        lstm_out, _ = self.lstm(x)  # [batch, seq_len, hidden]
-        attn_out, _ = self.attn(lstm_out, lstm_out, lstm_out)
-        out = self.dropout_layer(attn_out[:, -1, :])  # last timestep
+        lstm_out, _ = self.lstm(x)
+        out = self.layer_norm(lstm_out[:, -1, :])
+        out = self.dropout(out)
 
-        # raw outputs
-        mu = self.mu_fc(out)
-        log_var = self.log_var_fc(out)
-        pi = self.pi_fc(out)
+        # Predict mean
+        mu = self.mu_net(out).view(-1, self.horizon, self.num_gaussians)
 
-        # reshape to [batch, horizon, num_gaussians]
-        mu = mu.view(-1, self.horizon, self.num_gaussians)
-        log_var = log_var.view(-1, self.horizon, self.num_gaussians)
-        pi = F.softmax(pi.view(-1, self.horizon, self.num_gaussians), dim=-1)
+        # Predict log_sigma (not log_var) for numerical stability
+        log_sigma = self.sigma_net(out).view(-1, self.horizon, self.num_gaussians)
+        # Clamp to reasonable range: sigma in [0.01, 1.0]
+        log_sigma = torch.clamp(log_sigma, min=np.log(0.01), max=np.log(1.0))
 
-        return mu, log_var, pi
+        if self.num_gaussians > 1:
+            pi = F.softmax(
+                self.pi_net(out).view(-1, self.horizon, self.num_gaussians), dim=-1
+            )
+        else:
+            pi = torch.ones_like(mu)
+
+        return mu, log_sigma, pi
