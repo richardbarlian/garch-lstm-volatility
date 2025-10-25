@@ -82,8 +82,6 @@ Testing: AAPL
     GARCH_Rolling_Predictions: 1.802 [critical]
 ```
 
----
-
 ## Methodology
 
 ### Evidence-Based Testing Philosophy
@@ -105,8 +103,6 @@ Key principles include:
 
 This ensures that any discovered “edge” is **statistically defensible**, not a byproduct of curve-fitting or data mining.
 
----
-
 ### Feature Engineering
 
 - **Log Returns**: Primary return series
@@ -122,8 +118,6 @@ This ensures that any discovered “edge” is **statistically defensible**, not
 - **Multi-timeframe analysis** (N=30 lag steps, T=4 sequence length)
 - **Dropout regularization** (p=0.5) for robust generalization
 - **Early stopping** based on validation loss with patience=10
-
----
 
 ### Validation Framework
 
@@ -167,21 +161,8 @@ Key findings:
 - **Alternative**: Model captures genuine predictive patterns
 - **Significance Level**: α = 0.05 for both permutation and Brownian tests
 
----
-
 ## Output Files
 
 - `dataset/processed/`: Processed stock data with engineered features
 - `checkpoints/<ticker>/`: Trained model weights and training history
 - `test_images/<ticker>/`: Diagnostic plots and validation results
-
----
-
-## Requirements
-
-See `requirements.txt` for the complete dependency list. Key packages include:
-
-- **PyTorch** — deep learning implementation
-- **arch** — GARCH modeling
-- **scikit-learn** — preprocessing and metrics
-- **yfinance** — data acquisition
