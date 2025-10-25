@@ -1,6 +1,6 @@
 venv
 __pycache__
-dataset/processed.csv
+dataset/
 test_images
 best_model.pt
 checkpoints

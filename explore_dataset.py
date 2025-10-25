@@ -2,7 +2,7 @@ import plotly.graph_objects as go
 import pandas as pd
 
 # load dataset
-df = pd.read_csv("dataset/processed.csv")
+df = pd.read_csv("dataset/processed/AAPL_processed.csv")
 df["Date"] = pd.to_datetime(df["Date"])
 df.set_index("Date", inplace=True)
 
