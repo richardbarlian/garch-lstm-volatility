@@ -4,7 +4,6 @@ from sklearn.preprocessing import StandardScaler
 import torch
 from tqdm import tqdm
 import matplotlib.pyplot as plt
-from scipy import stats
 from utils import get_lagged, get_device
 from model import ProbLSTM
 import os
@@ -280,36 +279,6 @@ def stress_test_t_dist(model, df, feature_cols, scaler_X, scaler_y, device, df_t
     return mae
 
 
-# calibration over time
-def calibration_over_time(model, X_seq, y_seq, sigma_pred, window=50):
-    # fraction of errors within 1 and 2 sigma windows
-    errors = y_seq.reshape(-1, 1) - model(X_seq)[0][..., 0].detach().cpu().numpy()
-    calibration = []
-    for i in range(0, len(errors) - window, window):
-        e = errors[i : i + window]
-        sigma_w = sigma_pred[i : i + window]
-        calibration.append(
-            (np.mean(np.abs(e) <= sigma_w), np.mean(np.abs(e) <= 2 * sigma_w))
-        )
-    return calibration
-
-
-# diebold-mariano test
-def diebold_mariano_test(e1, e2, h=1, alternative="two_sided"):
-    # compare forecast accuracy of two models
-    d = e1**2 - e2**2
-    mean_d = np.mean(d)
-    var_d = np.var(d, ddof=1)
-    DM_stat = mean_d / np.sqrt(var_d / len(d))
-    if alternative == "two_sided":
-        p_val = 2 * (1 - stats.norm.cdf(abs(DM_stat)))
-    elif alternative == "less":
-        p_val = stats.norm.cdf(DM_stat)
-    else:
-        p_val = 1 - stats.norm.cdf(DM_stat)
-    return DM_stat, p_val
-
-
 if __name__ == "__main__":
     print("ARONSON'S MONTE CARLO PERMUTATION TEST")
 
@@ -317,9 +286,14 @@ if __name__ == "__main__":
 
     device = get_device(print_device=False)
     model = ProbLSTM(
-        input_size=330, hidden_size=64, num_layers=2, dropout=0.3, num_gaussians=1
+        input_size=330,
+        hidden_size=64,
+        num_layers=2,
+        dropout=0.5,
+        num_gaussians=1,
     ).to(device)
-    model.load_state_dict(torch.load("best_model.pt"))
+
+    model.load_state_dict(torch.load("checkpoints/model_20251024_231753.pt"))
     model.eval()
 
     df = pd.read_csv("dataset/processed.csv").drop(columns=["Date"], errors="ignore")
@@ -343,7 +317,7 @@ if __name__ == "__main__":
     scaler_X = StandardScaler().fit(X)
     scaler_y = StandardScaler().fit(y)
 
-    real_test_mae = 0.001004
+    real_test_mae = 0.000752
 
     # aronson mcp
     print(f"\nRunning MCP Tests (100 permutations each)")
@@ -462,21 +436,5 @@ if __name__ == "__main__":
         model, df, feature_cols, scaler_X, scaler_y, device, df_t=3
     )
     print(f"  MAE: {stress_mae:.6f}")
-
-    # calibration over time
-    print(f"\nCalibration Test")
-    X_norm = scaler_X.transform(X)
-    y_norm = scaler_y.transform(y)
-    X_seq, y_seq = get_lagged(X_norm, y_norm, 30, flatten=True)
-    X_seq, y_seq = get_lagged(X_seq, y_seq, 4, flatten=False)
-    model.eval()
-    with torch.no_grad():
-        X_tensor = torch.tensor(X_seq, dtype=torch.float32).to(device)
-        mu, log_sigma, _ = model(X_tensor)
-        sigma_pred = torch.exp(log_sigma)[..., 0].cpu().numpy()
-    calibration = calibration_over_time(model, X_tensor, y_seq, sigma_pred, window=50)
-    print(f"  Error coverage by window:")
-    for i, (sigma1, sigma2) in enumerate(calibration[:5]):
-        print(f"    Window {i+1}: {sigma1:.1%} within 1σ, {sigma2:.1%} within 2σ")
 
     print("Tests complete!")

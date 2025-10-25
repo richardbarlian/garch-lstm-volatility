@@ -1,6 +1,7 @@
 import torch
 import numpy as np
 
+
 def get_lagged(x, y, t, flatten=False):
     n_samples, n_features = x.shape
     X_lagged = np.lib.stride_tricks.sliding_window_view(x, (t, n_features))[:, 0, :, :]
@@ -27,3 +28,14 @@ def get_device(print_device: bool):
     if print_device:
         print(f"Device: {device}")
     return device
+
+
+def calibration_check(y_true, mu, sigma, n_sigmas=[1, 2, 3]):
+    y_true = y_true.flatten()
+    mu = mu.flatten()
+    sigma = sigma.flatten()
+    print("\nCalibration on test set:")
+    for n in n_sigmas:
+        frac = ((y_true >= mu - n * sigma) & (y_true <= mu + n * sigma)).mean()
+        expected = 0.6827 if n == 1 else (0.9545 if n == 2 else 0.9973)
+        print(f"  {n}σ: {frac:.3f} (expected ~{expected:.3f})")
