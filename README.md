@@ -5,6 +5,8 @@
 This project integrates **GARCH models** for volatility clustering with **LSTM networks** for learning non-linear temporal patterns.
 It applies **evidence-based testing** to ensure statistical validity rather than relying on anecdotal backtests.
 
+A more complete overview on the project is available on [Beyond Black Boxes: A Framework for Building Rigorous AI for Volatility Forecasting](https://medium.com/@richard.barlian/beyond-black-boxes-a-framework-for-building-rigorous-ai-for-volatility-forecasting-45693e68ba36)
+
 ## Overview
 
 - **GARCH** captures conditional heteroskedasticity and persistence
